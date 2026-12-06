@@ -21,37 +21,48 @@ SWYNEX-Map-workflow/
 
 ## End-to-End Workflow Architecture
 
-```mermaid
 flowchart TD
-    A([Start: Ingest Event Payload<br/>mock-input.json / practice-data.csv]) --> B[Preserve Identifiers as Text<br/>event_id & lead_id]
-    B --> C{Input Validation Check<br/>All 5 required fields present & non-empty?}
-    
-    C -- No (Missing/Null) --> Q1[Quarantine Log<br/>Status: ERROR_MISSING_FIELD<br/>Test Case: T02]
-    C -- Yes --> D{Constraint Validation<br/>segment & status in allowed enums?<br/>attempt >= 1?}
-    
-    D -- No (Invalid Value) --> Q2[Quarantine Log<br/>Status: ERROR_CONSTRAINT_VIOLATION<br/>Test Case: T03]
-    D -- Yes --> E{Check Lead Status}
-    
-    E -- status == 'closed' --> F[CRM Archive Sync<br/>Action: ARCHIVE_NO_ROUTE<br/>No Rep Assigned]
-    E -- status == 'pending' --> G{Attempt Count Check<br/>attempt >= 3?}
-    E -- status == 'open' --> H{Segment Routing<br/>Test Case: T01}
-    
-    G -- Yes (attempt >= 3) --> I[Sales Ops / Nurture Escalation<br/>Action: ESCALATE_MAX_ATTEMPTS]
-    G -- No (attempt 1 or 2) --> J[Segment Retry Queue<br/>Action: RETRY_FOLLOWUP]
-    
-    H -- Enterprise --> K[Enterprise AE Queue<br/>Action: ROUTE_TO_SALES]
-    H -- Mid-market --> L[Mid-Market Sales Desk<br/>Action: ROUTE_TO_SALES]
-    H -- Small business --> M[SMB Inside Sales / SDR Pool<br/>Action: ROUTE_TO_SALES]
-    
-    F --> Z([Emit Output Record & Audit Log])
-    I --> Z
-    J --> Z
-    K --> Z
-    L --> Z
-    M --> Z
-    Q1 --> Z
-    Q2 --> Z
-```
+    A([Start]) --> B[Receive Lead Input]
+    B --> C[Validate Required Fields]
+    C --> D{Input Valid?}
+
+    D -- No --> E[Quarantine Invalid Record]
+    E --> Z[Record Validation Result]
+
+    D -- Yes --> F[Check Constraints]
+    F --> G{Constraints Satisfied?}
+
+    G -- No --> H[Quarantine Record]
+    H --> Z
+
+    G -- Yes --> I{Check Lead Status}
+
+    I -- Closed --> J[CRM Archive]
+    I -- Pending --> K{Attempt Count}
+
+    K -- 1 to 2 --> L[Retry Queue]
+    K -- 3 or More --> M[Sales Ops Escalation]
+
+    I -- Open --> N{Lead Segment}
+
+    N -- Enterprise --> O[Enterprise AE Queue]
+    N -- Mid-market --> P[Mid-Market Sales Desk]
+    N -- Small Business --> Q[SMB Sales Pool]
+
+    O --> R[Assign Priority Flag]
+    P --> R
+    Q --> R
+
+    J --> S[Generate Output and Audit Log]
+    L --> S
+    M --> S
+    R --> S
+    Z --> S
+
+    S --> T([End])
+
+
+
 
 ---
 
