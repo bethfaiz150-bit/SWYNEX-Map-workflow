@@ -20,8 +20,8 @@ SWYNEX-Map-workflow/
 ---
 
 ## End-to-End Workflow Architecture
-
-flowchart TD
+```mermaid
+   flowchart TD
     A([Start]) --> B[Receive Lead Input]
     B --> C[Validate Required Fields]
     C --> D{Input Valid?}
@@ -59,9 +59,9 @@ flowchart TD
     R --> S
     Z --> S
 
-    S --> T([End])
+    S --> T([End]) 
+```
 
----
 
 ## Input Schema & Validation Rules
 
