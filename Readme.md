@@ -21,29 +21,36 @@ SWYNEX-Map-workflow/
 
 ## End-to-End Workflow Architecture
 
+```mermaid
 flowchart TD
-    A[1. Lead Intake<br/>Webhook / JSON / CSV Payload] --> B{2. Schema & Field Validation<br/>email, country, company_size present?}
+    A([Start: Ingest Event Payload<br/>mock-input.json / practice-data.csv]) --> B[Preserve Identifiers as Text<br/>event_id & lead_id]
+    B --> C{Input Validation Check<br/>All 5 required fields present & non-empty?}
     
-    B -- Invalid / Missing Required Fields --> C[Quarantine / Error Queue<br/>Log reason & flag for manual review]
-    B -- Valid Payload --> D[3. Standardization & Normalization<br/>Trim whitespace, lowercase email,<br/>map country to Region]
-
-    D --> E{4. Lead Qualification & Tiering<br/>Check company_size / budget / intent}
-
-    E -- Enterprise<br/>employees >= 500 or Enterprise tier --> F[Route: Enterprise AE Queue<br/>Priority: High / SLA: 15 mins]
-    E -- Mid-Market<br/>employees 50 to 499 --> G{5. Territory Routing<br/>Check Region}
-    E -- SMB / Self-Serve<br/>employees < 50 --> H[Route: Inbound SDR Pool<br/>Round-Robin Assignment]
-    E -- Unqualified / Missing Tier Data --> I[Route: General Triage Queue<br/>Default Fallback Owner]
-
-    G -- North America (NA) --> J[Assign: NA Mid-Market Rep]
-    G -- EMEA --> K[Assign: EMEA Mid-Market Rep]
-    G -- APAC / LATAM / Other --> L[Assign: Global / RoW Rep]
-
-    F --> M[6. Output & Logging<br/>Set assigned_owner, routing_reason,<br/>sla_tier, status = Routed]
-    H --> M
-    I --> M
-    J --> M
-    K --> M
-    L --> M
+    C -- No (Missing/Null) --> Q1[Quarantine Log<br/>Status: ERROR_MISSING_FIELD<br/>Test Case: T02]
+    C -- Yes --> D{Constraint Validation<br/>segment & status in allowed enums?<br/>attempt >= 1?}
+    
+    D -- No (Invalid Value) --> Q2[Quarantine Log<br/>Status: ERROR_CONSTRAINT_VIOLATION<br/>Test Case: T03]
+    D -- Yes --> E{Check Lead Status}
+    
+    E -- status == 'closed' --> F[CRM Archive Sync<br/>Action: ARCHIVE_NO_ROUTE<br/>No Rep Assigned]
+    E -- status == 'pending' --> G{Attempt Count Check<br/>attempt >= 3?}
+    E -- status == 'open' --> H{Segment Routing<br/>Test Case: T01}
+    
+    G -- Yes (attempt >= 3) --> I[Sales Ops / Nurture Escalation<br/>Action: ESCALATE_MAX_ATTEMPTS]
+    G -- No (attempt 1 or 2) --> J[Segment Retry Queue<br/>Action: RETRY_FOLLOWUP]
+    
+    H -- Enterprise --> K[Enterprise AE Queue<br/>Action: ROUTE_TO_SALES]
+    H -- Mid-market --> L[Mid-Market Sales Desk<br/>Action: ROUTE_TO_SALES]
+    H -- Small business --> M[SMB Inside Sales / SDR Pool<br/>Action: ROUTE_TO_SALES]
+    
+    F --> Z([Emit Output Record & Audit Log])
+    I --> Z
+    J --> Z
+    K --> Z
+    L --> Z
+    M --> Z
+    Q1 --> Z
+    Q2 --> Z
 ```
 
 ---
@@ -110,3 +117,4 @@ When applied to the 24 simulated records in `mock-input.json` / `practice-data.c
 * **No Individual Rep Load-Balancing:** Because the supplied schema ends at `segment` and does not include sales representative availability, territory, or capacity tables, routing terminates at the **team/queue level** rather than individual rep assignment.
 * **No Deduplication Across Multiple Events per Lead:** If multiple events share a `lead_id` across asynchronous batches, the current stateless map processes each `event_id` independently rather than merging event histories.
 * **Static Retry Cap:** The 3-attempt escalation rule is uniform across all three segments (`Enterprise`, `Mid-market`, `Small business`); in production, Enterprise accounts may require custom multi-touch cadence rules.
+
